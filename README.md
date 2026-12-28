@@ -39,6 +39,15 @@ The PWA includes:
 - Camera ISBN scanning through Android Chrome's Barcode Detection API, with manual
   ISBN entry when that browser API is unavailable
 
+The web catalog includes ISBNs from the [Open Library bulk dumps](https://openlibrary.org/developers/dumps)
+dated 2026-11-30. The matched ISBNs and edition IDs are recorded in
+`data/open-library-isbns.json`. To refresh the matches from newer dumps, run:
+
+```sh
+python3 scripts/match_open_library.py authors.txt.gz editions.txt.gz data/open-library-isbns.json
+python3 scripts/build_web_catalog.py
+```
+
 ## Native Android client
 
 - Fully offline catalog stored in SQLite

@@ -51,7 +51,13 @@ function searchBooks(rawQuery) {
   const normalized = normalize(rawQuery);
   const isbn = normalizeIsbn(rawQuery);
   if ((isbn.length === 10 || isbn.length === 13) && /^\d{9}[\dX]$|^\d{13}$/.test(isbn)) {
-    return state.books.filter(book => book.i === isbn).slice(0, 100);
+    const stem = isbn.length === 10 ? `978${isbn.slice(0, 9)}` : null;
+    if (stem && [...isbn].reduce((sum, digit, index) =>
+      sum + (digit === "X" ? 10 : Number(digit)) * (10 - index), 0) % 11) return [];
+    const check = stem && (10 - [...stem].reduce((sum, digit, index) =>
+      sum + Number(digit) * (index % 2 ? 3 : 1), 0) % 10) % 10;
+    const isbn13 = stem ? stem + check : isbn;
+    return state.books.filter(book => book.i === isbn13 || book.e?.includes(isbn13)).slice(0, 100);
   }
   const terms = [...new Set(normalized.split(" ").filter(Boolean))];
   if (!terms.length) return state.books.filter(book => book.l.length).slice(0, 30);
