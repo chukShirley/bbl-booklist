@@ -48,6 +48,10 @@ python3 scripts/match_open_library.py authors.txt.gz editions.txt.gz data/open-l
 python3 scripts/build_web_catalog.py
 ```
 
+The web catalog also includes matches from the [Library of Congress 2016 Books All
+MARC release](https://www.loc.gov/cds/products/MDSConnect-books_all.html).
+`data/loc-isbns.json` stores each added ISBN with its Library of Congress control number.
+
 ## Native Android client
 
 - Fully offline catalog stored in SQLite
