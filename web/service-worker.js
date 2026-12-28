@@ -1,10 +1,10 @@
-const CACHE = "book-scout-v13-recent";
+const CACHE = "book-scout-v14-recent";
 const CORE = [
   "./",
   "./index.html",
   "./styles.css",
-  "./app.js?v=recent7",
-  "./catalog.json?v=recent7",
+  "./app.js?v=recent8",
+  "./catalog.json?v=recent8",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",
