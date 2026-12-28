@@ -36,8 +36,9 @@ The PWA includes:
 - Per-word title, author, ISBN, and list searching
 - Offline ownership overrides stored in IndexedDB
 - Installable home-screen manifest and offline service worker
-- Camera ISBN scanning through Android Chrome's Barcode Detection API, with manual
-  ISBN entry when that browser API is unavailable
+- Offline camera scanning for EAN-13 book barcodes on compatible iPhone and Android
+  browsers. The app caches its bundled ZXing decoder after the first online load.
+  Manual ISBN entry remains available.
 
 The web catalog includes ISBNs from the [Open Library bulk dumps](https://openlibrary.org/developers/dumps)
 dated 2026-11-30. The matched ISBNs and edition IDs are recorded in

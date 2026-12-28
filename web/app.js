@@ -6,6 +6,7 @@ const state = {
   installPrompt: null,
   scannerStream: null,
   scannerFrame: null,
+  scannerSession: 0,
 };
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -159,47 +160,78 @@ function submitSearch(value) {
 
 async function startScanner() {
   const dialog = $("#scanner-dialog");
+  const session = ++state.scannerSession;
+  const message = $("#scanner-message");
+  const video = $("#scanner-video");
+  message.textContent = "Starting camera…";
   dialog.showModal();
-  if (!("BarcodeDetector" in window)) {
-    $("#scanner-message").textContent = "This browser does not provide barcode scanning. Enter the ISBN in search instead.";
+  if (!navigator.mediaDevices?.getUserMedia || !window.ZXing) {
+    message.textContent = "Scanner unavailable. Enter the ISBN in search, or reload Book Scout while online.";
     return;
   }
   try {
-    const formats = await BarcodeDetector.getSupportedFormats();
-    const wanted = formats.includes("ean_13") ? ["ean_13"] : formats;
-    const detector = new BarcodeDetector({ formats: wanted });
-    state.scannerStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
     });
-    const video = $("#scanner-video");
-    video.srcObject = state.scannerStream;
+    if (session !== state.scannerSession) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    state.scannerStream = stream;
+    video.srcObject = stream;
     await video.play();
-    $("#scanner-message").textContent = "Hold the ISBN barcode inside the box.";
-    const detect = async () => {
-      if (!state.scannerStream) return;
-      try {
-        const codes = await detector.detect(video);
-        const isbn = codes.map(code => normalizeIsbn(code.rawValue)).find(value => value.length === 13 && /^(978|979)/.test(value));
-        if (isbn) {
-          stopScanner();
-          submitSearch(isbn);
-          return;
-        }
-      } catch (_) { /* A frame may be unavailable while the camera starts. */ }
+    if (session !== state.scannerSession) return;
+    const { EAN13Reader, HTMLCanvasElementLuminanceSource, HybridBinarizer, BinaryBitmap } = window.ZXing;
+    const reader = new EAN13Reader();
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Barcode image processing is unavailable");
+    message.textContent = "Hold the ISBN barcode inside the box.";
+    let lastScan = -Infinity;
+    const detect = time => {
+      if (session !== state.scannerSession) return;
       state.scannerFrame = requestAnimationFrame(detect);
+      if (time - lastScan < 125 || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      lastScan = time;
+      const scale = Math.min(1, 960 / video.videoWidth);
+      const width = Math.round(video.videoWidth * scale);
+      const height = Math.round(video.videoHeight * scale);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      context.drawImage(video, 0, 0, width, height);
+      let isbn;
+      try {
+        const image = new HTMLCanvasElementLuminanceSource(canvas);
+        isbn = reader.decode(new BinaryBitmap(new HybridBinarizer(image))).getText();
+      } catch (_) {
+        return;
+      }
+      if (/^(978|979)\d{10}$/.test(isbn)) {
+        stopScanner();
+        submitSearch(isbn);
+      }
     };
-    detect();
+    state.scannerFrame = requestAnimationFrame(detect);
   } catch (error) {
-    $("#scanner-message").textContent = `Camera unavailable: ${error.message}`;
+    if (session !== state.scannerSession) return;
+    releaseScanner();
+    message.textContent = error.name === "NotAllowedError"
+      ? "Camera access was denied. Allow camera access for Book Scout, or enter the ISBN in search."
+      : "Camera unavailable. Check that your camera is free, or enter the ISBN in search.";
   }
 }
 
-function stopScanner() {
-  if (state.scannerFrame) cancelAnimationFrame(state.scannerFrame);
+function releaseScanner() {
+  state.scannerSession++;
+  if (state.scannerFrame !== null) cancelAnimationFrame(state.scannerFrame);
   state.scannerFrame = null;
   state.scannerStream?.getTracks().forEach(track => track.stop());
   state.scannerStream = null;
   $("#scanner-video").srcObject = null;
+}
+
+function stopScanner() {
+  releaseScanner();
   $("#scanner-dialog").close();
 }
 
@@ -214,6 +246,7 @@ $("#search-form").addEventListener("submit", event => {
 $("#scan-button").addEventListener("click", startScanner);
 $("#close-scanner").addEventListener("click", stopScanner);
 $("#scanner-dialog").addEventListener("cancel", event => { event.preventDefault(); stopScanner(); });
+window.addEventListener("pagehide", stopScanner);
 window.addEventListener("online", updateConnection);
 window.addEventListener("offline", updateConnection);
 window.addEventListener("beforeinstallprompt", event => {
