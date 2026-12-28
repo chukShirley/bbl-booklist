@@ -261,7 +261,10 @@ $("#install-button").addEventListener("click", async () => {
   $("#install-button").hidden = true;
 });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })
+    .catch(error => console.warn("Offline setup unavailable", error));
+}
 updateConnection();
 loadCatalog().catch(error => {
   $("#results-section").setAttribute("aria-busy", "false");
