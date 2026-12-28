@@ -139,7 +139,7 @@ function escapeHtml(value) {
 }
 
 async function loadCatalog() {
-  const response = await fetch("./catalog.json?v=recent11");
+  const response = await fetch("./catalog.json?v=recent12");
   if (!response.ok) throw new Error(`Catalog download failed (${response.status})`);
   const catalog = await response.json();
   state.books = catalog.books;
