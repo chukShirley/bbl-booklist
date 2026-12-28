@@ -63,15 +63,17 @@ def main():
     for isbn, book_ids in sorted(identifiers.items()):
         if len(book_ids) == 1:
             editions[next(iter(book_ids))].append(isbn)
-    if LIBRARY_OF_CONGRESS.exists():
+    reviewed_sources = [path for path in (LIBRARY_OF_CONGRESS, ROOT / "data" / "recent-isbn-matches.json") if path.exists()]
+    if reviewed_sources:
         books_by_name = defaultdict(list)
         for book_id, title, _, author, _ in rows:
             books_by_name[title, author].append(book_id)
         claims = defaultdict(set)
-        for title, author, value, _lccn in json.loads(LIBRARY_OF_CONGRESS.read_text(encoding="utf-8")):
-            book_ids = books_by_name[title, author]
-            if len(book_ids) == 1 and (isbn := valid_isbn13(value)) and isbn not in identifiers:
-                claims[isbn].add(book_ids[0])
+        for path in reviewed_sources:
+            for title, author, value, _source in json.loads(path.read_text(encoding="utf-8")):
+                book_ids = books_by_name[title, author]
+                if len(book_ids) == 1 and (isbn := valid_isbn13(value)) and isbn not in identifiers:
+                    claims[isbn].add(book_ids[0])
         for isbn, book_ids in sorted(claims.items()):
             if len(book_ids) == 1:
                 editions[next(iter(book_ids))].append(isbn)
