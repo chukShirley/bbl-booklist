@@ -1,5 +1,6 @@
 const state = {
   books: [],
+  isbnIndex: new Map(),
   overrides: new Map(),
   query: "",
   installPrompt: null,
@@ -47,17 +48,30 @@ async function setOwned(book, owned) {
   renderResults();
 }
 
+function buildIsbnIndex(books) {
+  const index = new Map();
+  for (const book of books) {
+    for (const isbn of new Set((book.isbns || [book.i]).filter(Boolean))) {
+      if (!index.has(isbn)) index.set(isbn, []);
+      index.get(isbn).push(book);
+    }
+  }
+  return index;
+}
+
 function searchBooks(rawQuery) {
   const normalized = normalize(rawQuery);
   const isbn = normalizeIsbn(rawQuery);
   if ((isbn.length === 10 || isbn.length === 13) && /^\d{9}[\dX]$|^\d{13}$/.test(isbn)) {
-    const stem = isbn.length === 10 ? `978${isbn.slice(0, 9)}` : null;
-    if (stem && [...isbn].reduce((sum, digit, index) =>
-      sum + (digit === "X" ? 10 : Number(digit)) * (10 - index), 0) % 11) return [];
-    const check = stem && (10 - [...stem].reduce((sum, digit, index) =>
-      sum + Number(digit) * (index % 2 ? 3 : 1), 0) % 10) % 10;
-    const isbn13 = stem ? stem + check : isbn;
-    return state.books.filter(book => book.i === isbn13 || book.e?.includes(isbn13)).slice(0, 100);
+    const matches = state.isbnIndex.get(isbn);
+    if (matches || isbn.length === 13) return (matches || []).slice(0, 100);
+    const sum = [...isbn].reduce((total, digit, index) =>
+      total + (digit === "X" ? 10 : Number(digit)) * (10 - index), 0);
+    if (sum % 11) return [];
+    const stem = "978" + isbn.slice(0, 9);
+    const weighted = [...stem].reduce((total, digit, index) =>
+      total + Number(digit) * (index % 2 ? 3 : 1), 0);
+    return (state.isbnIndex.get(stem + ((10 - weighted % 10) % 10)) || []).slice(0, 100);
   }
   const terms = [...new Set(normalized.split(" ").filter(Boolean))];
   if (!terms.length) return state.books.filter(book => book.l.length).slice(0, 30);
@@ -89,7 +103,9 @@ function bookCard(book) {
     item.textContent = `• ${name}`;
     lists.append(item);
   }
-  card.querySelector(".book-isbn").textContent = book.i ? `ISBN ${book.i}` : "";
+  const isbns = (book.isbns || [book.i]).filter(Boolean);
+  card.querySelector(".book-isbn").textContent = isbns.length
+    ? `ISBN ${book.i || isbns[0]}${isbns.length > 1 ? ` (+${isbns.length - 1} more searchable)` : ""}` : "";
   const toggle = card.querySelector(".owned-button");
   toggle.textContent = owned ? "Mark as not owned" : "We bought this";
   toggle.addEventListener("click", () => setOwned(book, !owned));
@@ -123,10 +139,11 @@ function escapeHtml(value) {
 }
 
 async function loadCatalog() {
-  const response = await fetch("./catalog.json");
+  const response = await fetch("./catalog.json?v=open-library1");
   if (!response.ok) throw new Error(`Catalog download failed (${response.status})`);
   const catalog = await response.json();
   state.books = catalog.books;
+  state.isbnIndex = buildIsbnIndex(state.books);
   renderResults();
   requestAnimationFrame(() => window.scrollTo(0, 0));
   loadOverrides().then(renderResults).catch(error => console.warn("Ownership overrides unavailable", error));

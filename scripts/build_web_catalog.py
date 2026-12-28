@@ -33,10 +33,15 @@ def main():
         "FROM books ORDER BY title COLLATE NOCASE,author COLLATE NOCASE"
     ).fetchall()
     isbns = dict(db.execute(
-        "SELECT book_id,value FROM book_identifiers WHERE scheme='ISBN13' ORDER BY book_id"
+        "SELECT book_id,value FROM book_identifiers WHERE scheme='ISBN13' "
+        "AND value NOT IN (SELECT value FROM enrichment_identifiers) ORDER BY book_id"
     ))
+    local = defaultdict(list)
     identifiers = defaultdict(set)
-    for book_id, value in db.execute("SELECT book_id,value FROM book_identifiers"):
+    for book_id, value in db.execute(
+        "SELECT book_id,value FROM book_identifiers ORDER BY length(value) DESC,value"
+    ):
+        local[book_id].append(value)
         if isbn := valid_isbn13(value):
             identifiers[isbn].add(book_id)
     for book_id, raw in db.execute("SELECT book_id,raw_json FROM inventory_records"):
@@ -76,7 +81,7 @@ def main():
             "t": title,
             "a": author,
             "i": isbn or "",
-            **({"e": book_isbns} if len(book_isbns) > 1 else {}),
+            "isbns": list(dict.fromkeys([*local[book_id], *book_isbns])),
             "l": list_names,
             "o": book_id in owned_ids,
             "s": " ".join([normalized_title, normalized_author, " ".join(list_names).lower(), isbn or ""]),

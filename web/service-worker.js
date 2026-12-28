@@ -1,10 +1,10 @@
-const CACHE = "book-scout-v2";
+const CACHE = "book-scout-v4-open-library";
 const CORE = [
   "./",
   "./index.html",
   "./styles.css",
-  "./app.js",
-  "./catalog.json",
+  "./app.js?v=open-library1",
+  "./catalog.json?v=open-library1",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",
@@ -17,7 +17,7 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("book-scout-") && key !== CACHE).map(key => caches.delete(key))))
+    caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
